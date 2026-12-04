@@ -1,0 +1,104 @@
+<!--{"title":"Hash Generator — MD5, SHA-1, SHA-256, SHA-384, SHA-512 & HMAC Online","description":"Compute MD5, SHA-1, SHA-256, SHA-384 and SHA-512 hashes of text or files in your browser, plus HMAC with a secret key. Uses the Web Crypto API; nothing is uploaded.","h1":"Hash Generator (MD5, SHA-1, SHA-256, SHA-512)","short":"Hash Generator","category":"encode","icon":"#️⃣","order":33,
+"faq":[["How do I verify a downloaded file's SHA-256 checksum?","Select the file under 'Hash a file', copy the SHA-256 value and compare it with the checksum published by the vendor. Paste the published checksum into the 'Compare with' field and the tool tells you whether it matches. On the command line you can use sha256sum file (Linux), shasum -a 256 file (macOS) or Get-FileHash file (PowerShell)."],
+["Why is my hash different from another tool's result for the same text?","Almost always the input bytes differ: a trailing newline (echo adds one; use echo -n), Windows CRLF line endings, a different text encoding than UTF-8, or invisible whitespace. This tool hashes exactly the UTF-8 bytes of what is in the text box."],
+["Is MD5 or SHA-1 still safe?","Not for security. Practical collision attacks exist for both, so they must not be used for signatures, certificates or password storage. They remain fine for non-adversarial uses like cache keys or detecting accidental file corruption. Use SHA-256 or better otherwise."],
+["Can I use SHA-256 to hash passwords?","No. Fast hashes like SHA-256 let attackers test billions of guesses per second on a GPU. Store passwords with a slow, salted password hashing function such as Argon2id, scrypt or bcrypt."]]}-->
+<div class="box">
+  <label for="in">Text to hash (UTF-8)</label>
+  <textarea id="in" class="wrapit" spellcheck="false" style="min-height:110px">abc</textarea>
+  <div class="form" style="margin-top:10px">
+    <label>HMAC secret key (optional)<input id="key" class="mono" spellcheck="false" autocomplete="off" placeholder="Leave empty for a plain hash"></label>
+    <label>Compare with (optional)<input id="cmp" class="mono" spellcheck="false" placeholder="Paste an expected hash"></label>
+  </div>
+  <div class="row"><label class="inl"><input type="checkbox" id="upper"> Uppercase hex</label><label class="inl"><input type="checkbox" id="b64"> Base64 output</label></div>
+  <div id="status" class="status"></div>
+  <div class="scroll"><table id="res"></table></div>
+</div>
+<div class="box">
+  <h2 style="margin-top:0">Hash a file</h2>
+  <p class="muted">The file is read into memory in your browser and hashed locally. Files up to a few hundred MB work on most computers.</p>
+  <input type="file" id="file">
+  <div id="fstatus" class="status"></div>
+</div>
+
+<section class="article">
+<h2>What a hash function does</h2>
+<p>A cryptographic hash function turns input of any size into a fixed-size fingerprint. The same input always gives the same output, a one-bit change in the input changes about half of the output bits, and it is infeasible to work backwards from the hash to the input. SHA-256 of <code>abc</code> is always <code>ba7816bf…f20015ad</code>; SHA-256 of <code>abd</code> looks completely unrelated.</p>
+<p>SHA-1 and the SHA-2 family (SHA-256/384/512) are computed with the browser's <b>Web Crypto API</b> (<code>crypto.subtle.digest</code>). Web Crypto deliberately does not include MD5, so this page ships a small, self-contained MD5 implementation (RFC 1321), checked against the official test vectors.</p>
+
+<h2>Which algorithm should I use?</h2>
+<table>
+<tr><th>Algorithm</th><th>Output</th><th>Use it for</th></tr>
+<tr><td>MD5</td><td>128 bits / 32 hex</td><td>Legacy checksums, ETags, cache keys. <b>Broken</b> for security.</td></tr>
+<tr><td>SHA-1</td><td>160 bits / 40 hex</td><td>Git object IDs (older repos), legacy systems. <b>Broken</b> for signatures.</td></tr>
+<tr><td>SHA-256</td><td>256 bits / 64 hex</td><td>The default choice: file checksums, signatures, HMAC-SHA256 API auth, blockchains.</td></tr>
+<tr><td>SHA-384 / SHA-512</td><td>384 / 512 bits</td><td>Higher security margin; Subresource Integrity (<code>sha384-…</code>); often faster than SHA-256 on 64-bit CPUs.</td></tr>
+</table>
+
+<h2>HMAC: hashing with a key</h2>
+<p>HMAC combines a secret key with a hash function so that only someone holding the key can produce a valid tag. Webhooks from Stripe, GitHub and Slack, and request signing schemes like AWS Signature V4, are all based on HMAC-SHA256. Enter a key above to compute HMACs. Compare signatures in your own code with a constant-time comparison (for example <code>crypto.timingSafeEqual</code> in Node.js) to avoid timing attacks.</p>
+
+<h2>Gotchas</h2>
+<ul>
+<li><b>Line endings:</b> text copied on Windows may contain <code>\r\n</code>. The hash of <code>"abc\r\n"</code> differs from <code>"abc\n"</code> and from <code>"abc"</code>.</li>
+<li><b>Hex vs Base64:</b> the same digest can be written as hex (<code>ba78…</code>) or Base64 (<code>ungWv48…</code>). Subresource Integrity and many APIs expect Base64.</li>
+<li><b>Hashing is not encryption:</b> you cannot "decrypt" a hash. Sites that claim to reverse MD5 simply look it up in tables of precomputed common inputs.</li>
+</ul>
+</section>
+
+<script>
+(function(){
+  // ---- MD5 (RFC 1321) on a Uint8Array ----
+  const S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  const K=new Int32Array(64); for(let i=0;i<64;i++) K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296)|0;
+  function md5(bytes){
+    const len=bytes.length, nb=((len+8)>>>6)+1, M=new Int32Array(nb*16);
+    for(let i=0;i<len;i++) M[i>>2]|=bytes[i]<<((i%4)*8);
+    M[len>>2]|=0x80<<((len%4)*8);
+    M[nb*16-2]=(len*8)>>>0; M[nb*16-1]=Math.floor(len/536870912);
+    let a0=0x67452301|0,b0=0xefcdab89|0,c0=0x98badcfe|0,d0=0x10325476|0;
+    for(let o=0;o<M.length;o+=16){
+      let A=a0,B=b0,C=c0,D=d0;
+      for(let i=0;i<64;i++){
+        let F,g;
+        if(i<16){F=(B&C)|(~B&D);g=i;} else if(i<32){F=(D&B)|(~D&C);g=(5*i+1)%16;} else if(i<48){F=B^C^D;g=(3*i+5)%16;} else {F=C^(B|~D);g=(7*i)%16;}
+        F=(F+A+K[i]+M[o+g])|0; A=D; D=C; C=B; B=(B+((F<<S[i])|(F>>>(32-S[i]))))|0;
+      }
+      a0=(a0+A)|0; b0=(b0+B)|0; c0=(c0+C)|0; d0=(d0+D)|0;
+    }
+    const out=new Uint8Array(16); [a0,b0,c0,d0].forEach((w,j)=>{ for(let k=0;k<4;k++) out[j*4+k]=(w>>>(8*k))&255; });
+    return out;
+  }
+  function hmacMd5(key,msg){ if(key.length>64) key=md5(key); const k=new Uint8Array(64); k.set(key); const ip=new Uint8Array(64+msg.length), op=new Uint8Array(80); for(let i=0;i<64;i++){ ip[i]=k[i]^0x36; op[i]=k[i]^0x5c; } ip.set(msg,64); op.set(md5(ip),64); return md5(op); }
+  window.md5hex=s=>Array.from(md5(new TextEncoder().encode(s)),x=>x.toString(16).padStart(2,'0')).join('');
+  const ALGS=['MD5','SHA-1','SHA-256','SHA-384','SHA-512'];
+  async function digest(alg,bytes,key){
+    if(alg==='MD5') return key?hmacMd5(key,bytes):md5(bytes);
+    if(!crypto.subtle) throw new Error('Web Crypto is unavailable (page must be served over HTTPS).');
+    if(key){ const k=await crypto.subtle.importKey('raw',key,{name:'HMAC',hash:alg},false,['sign']); return new Uint8Array(await crypto.subtle.sign('HMAC',k,bytes)); }
+    return new Uint8Array(await crypto.subtle.digest(alg,bytes));
+  }
+  function show(b){ if($('b64').checked){ let s=''; b.forEach(x=>s+=String.fromCharCode(x)); return btoa(s); } const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join(''); return $('upper').checked?h.toUpperCase():h; }
+  let lastBytes=null, lastLabel='';
+  async function compute(bytes,label){
+    lastBytes=bytes; lastLabel=label;
+    const keyStr=$('key').value; const key=keyStr?new TextEncoder().encode(keyStr):null;
+    const cmp=$('cmp').value.trim().toLowerCase(); let match='';
+    try{
+      const rows=[];
+      for(const a of ALGS){ const v=show(await digest(a,bytes,key)); rows.push([key?'HMAC-'+a:a,v]); if(cmp&&(v.toLowerCase()===cmp||v===$('cmp').value.trim())) match=key?'HMAC-'+a:a; }
+      $('res').innerHTML=rows.map(([a,v],i)=>`<tr><th style="width:110px">${a}</th><td class="mono" id="h${i}">${v}</td><td style="width:60px"><button class="btn ghost sm" data-copy="h${i}">Copy</button></td></tr>`).join('');
+      const st=$('status');
+      if(cmp){ st.className=match?'status ok':'status err'; st.textContent=match?`✔ Match: the expected hash equals the ${match} of ${label}.`:`✘ No match: the expected hash does not equal any hash of ${label}.`; }
+      else { st.className='status ok'; st.textContent=`Hashed ${bytes.length.toLocaleString('en-US')} bytes of ${label}${key?' with HMAC key':''}.`; }
+    }catch(e){ $('status').className='status err'; $('status').textContent=e.message; }
+  }
+  const fromText=()=>compute(new TextEncoder().encode($('in').value),'the text');
+  ['in','key','cmp'].forEach(i=>$(i).addEventListener('input',()=>i==='in'||!lastBytes||lastLabel==='the text'?fromText():compute(lastBytes,lastLabel)));
+  ['upper','b64'].forEach(i=>$(i).addEventListener('change',()=>compute(lastBytes,lastLabel)));
+  $('file').onchange=async()=>{ const f=$('file').files[0]; if(!f) return; $('fstatus').className='status ok'; $('fstatus').textContent='Reading '+f.name+'…';
+    try{ const buf=new Uint8Array(await f.arrayBuffer()); await compute(buf,'file "'+f.name+'"'); $('fstatus').textContent=`Hashed ${f.name} (${f.size.toLocaleString('en-US')} bytes). Results are shown in the table above.`; }
+    catch(e){ $('fstatus').className='status err'; $('fstatus').textContent='Could not read file: '+e.message; } };
+  fromText();
+})();
+</script>

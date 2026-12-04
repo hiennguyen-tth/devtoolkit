@@ -1,0 +1,88 @@
+<!--{"title":"JWT Decoder — Decode JSON Web Token Header, Payload & Expiry Online","description":"Decode a JWT (JSON Web Token) in your browser: see the header, payload claims, and exp / iat / nbf as readable dates with expiry status. The token is never sent to a server.","h1":"JWT Decoder","short":"JWT Decoder","category":"encode","icon":"🪪","order":31,
+"faq":[["Is it safe to paste a production JWT into an online decoder?","Only if the decoder runs locally. This page decodes the token with JavaScript in your browser and never transmits it. Still, treat live tokens like passwords: a valid JWT usually grants access until it expires, so prefer expired or test tokens when sharing screenshots."],
+["Does decoding a JWT verify it?","No. Decoding only Base64url-decodes the header and payload, which anyone can do. Verification means checking the signature with the secret (HS256) or public key (RS256/ES256) and validating exp, nbf, iss and aud. Always verify on the server with a maintained library before trusting any claim."],
+["How do I check if a JWT is expired?","Read the exp claim. It is a Unix timestamp in seconds. If exp is less than the current Unix time, the token is expired. This tool shows exp as a date and tells you whether it is in the past."],
+["Why can I read the payload of a JWT? Isn't it encrypted?","Standard signed JWTs (JWS) are not encrypted, only signed. The signature prevents tampering, not reading. Do not put secrets or personal data in a JWT payload unless you use encrypted JWTs (JWE)."]]}-->
+<div class="box">
+  <label for="in">Paste a JWT (the leading "Bearer " is removed automatically)</label>
+  <textarea id="in" class="wrapit" spellcheck="false" style="min-height:110px" placeholder="eyJhbGciOi..."></textarea>
+  <div class="row"><button class="btn" id="go">Decode</button><button class="btn ghost" id="sample">Sample token</button></div>
+  <p class="note">⚠️ This tool <b>decodes</b> the token but does <b>not verify the signature</b>. A decoded token is not proof that it is genuine.</p>
+  <div id="status" class="status"></div>
+  <div id="claims"></div>
+  <div class="two">
+    <div><div class="outhead"><b>Header</b><button class="btn ghost sm" data-copy="hdr">Copy</button></div><pre id="hdr" class="out"></pre></div>
+    <div><div class="outhead"><b>Payload</b><button class="btn ghost sm" data-copy="pl">Copy</button></div><pre id="pl" class="out"></pre></div>
+  </div>
+  <div class="outhead"><b>Signature (base64url)</b></div><pre id="sig" class="out"></pre>
+</div>
+
+<section class="article">
+<h2>Anatomy of a JSON Web Token</h2>
+<p>A JWT (RFC 7519) is three base64url-encoded parts joined by dots: <code>header.payload.signature</code>.</p>
+<ul>
+<li><b>Header</b> — JSON describing the token, typically <code>{"alg":"HS256","typ":"JWT"}</code>. A <code>kid</code> (key ID) tells the verifier which key to use.</li>
+<li><b>Payload</b> — JSON "claims" about the subject: who it is (<code>sub</code>), who issued it (<code>iss</code>), who it is for (<code>aud</code>), and when it is valid.</li>
+<li><b>Signature</b> — computed over <code>header.payload</code> with a secret or private key. Change one character of the payload and the signature no longer matches.</li>
+</ul>
+
+<h2>Registered claims you will see most</h2>
+<table>
+<tr><th>Claim</th><th>Meaning</th></tr>
+<tr><td><code>exp</code></td><td>Expiration time (Unix seconds). Reject the token at or after this time.</td></tr>
+<tr><td><code>iat</code></td><td>Issued at (Unix seconds).</td></tr>
+<tr><td><code>nbf</code></td><td>Not before — the token is not valid until this time.</td></tr>
+<tr><td><code>iss</code> / <code>aud</code></td><td>Issuer and intended audience. Verifiers must check both.</td></tr>
+<tr><td><code>sub</code></td><td>Subject, usually a user ID.</td></tr>
+<tr><td><code>jti</code></td><td>Unique token ID, useful for revocation lists.</td></tr>
+</table>
+
+<h2>Security gotchas</h2>
+<ul>
+<li><b><code>alg: none</code></b> means the token is unsigned. Libraries must never accept it for authenticated requests; this decoder flags it.</li>
+<li><b>Algorithm confusion:</b> a server that accepts both RS256 and HS256 can be tricked into verifying an HS256 token with its public RSA key as the HMAC secret. Pin the expected algorithm.</li>
+<li><b>Clock skew:</b> servers usually allow 30–60 seconds of leeway when checking <code>exp</code> and <code>nbf</code>.</li>
+<li><b>Milliseconds by mistake:</b> <code>exp</code> must be in seconds. A 13-digit <code>exp</code> is a bug that makes the token effectively never expire; the decoder warns about it.</li>
+</ul>
+</section>
+
+<script>
+(function(){
+  const SAMPLE='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
+  function b64url(s,label){
+    if(!/^[A-Za-z0-9_\-]*=*$/.test(s)) throw new Error(`The ${label} contains characters that are not valid base64url.`);
+    s=s.replace(/=+$/,'').replace(/-/g,'+').replace(/_/g,'/'); if(s.length%4===1) throw new Error(`The ${label} has an invalid length.`);
+    s+='='.repeat((4-s.length%4)%4); const bin=atob(s); const b=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) b[i]=bin.charCodeAt(i);
+    return new TextDecoder().decode(b);
+  }
+  function json(s,label){ try{ return JSON.parse(s); }catch(e){ throw new Error(`The ${label} is not valid JSON after decoding.`); } }
+  function rel(sec){ const d=sec-Date.now()/1000, a=Math.abs(d); const t=a<120?Math.round(a)+' seconds':a<7200?Math.round(a/60)+' minutes':a<172800?Math.round(a/3600)+' hours':Math.round(a/86400)+' days'; return d<0?t+' ago':'in '+t; }
+  function run(){
+    const st=$('status'); ['hdr','pl','sig'].forEach(i=>$(i).textContent=''); $('claims').innerHTML='';
+    let t=$('in').value.trim().replace(/^Bearer\s+/i,'');
+    if(!t){ st.className='status'; st.textContent=''; return; }
+    try{
+      const parts=t.split('.');
+      if(parts.length===5) throw new Error('This token has 5 parts, so it is an encrypted JWE. Its payload cannot be read without the decryption key.');
+      if(parts.length!==3) throw new Error(`A JWT must have 3 dot-separated parts; this has ${parts.length}.`);
+      const h=json(b64url(parts[0],'header'),'header'), p=json(b64url(parts[1],'payload'),'payload');
+      $('hdr').textContent=JSON.stringify(h,null,2); $('pl').textContent=JSON.stringify(p,null,2); $('sig').textContent=parts[2]||'(empty)';
+      const warn=[]; const now=Date.now()/1000; let rows='';
+      for(const k of ['iat','nbf','exp']){
+        if(typeof p[k]!=='number') continue;
+        if(p[k]>1e11) warn.push(`${k} looks like milliseconds, but JWT times must be in seconds.`);
+        const d=new Date(p[k]*1000); let s='';
+        if(k==='exp') s=p[k]<now?' <b style="color:var(--err)">— expired</b>':' <b style="color:var(--ok)">— not expired</b>';
+        if(k==='nbf'&&p[k]>now) s=' <b style="color:var(--err)">— not valid yet</b>';
+        rows+=`<tr><th>${k}</th><td class="mono">${p[k]}</td><td>${esc(isNaN(d)?'invalid':d.toISOString().replace('.000Z','Z'))} (${esc(rel(p[k]))})${s}</td></tr>`;
+      }
+      if(String(h.alg).toLowerCase()==='none') warn.push('alg is "none": this token is unsigned and must never be trusted.');
+      if(typeof p.exp!=='number') warn.push('No exp claim: this token does not expire on its own.');
+      $('claims').innerHTML=rows?`<div class="scroll" style="margin:10px 0"><table><tr><th>Claim</th><th>Value</th><th>Date (UTC)</th></tr>${rows}</table></div>`:'';
+      st.className='status ok'; st.textContent=`Decoded. Algorithm: ${h.alg||'unknown'}${h.typ?', type: '+h.typ:''}.`+(warn.length?' Note: '+warn.join(' '):'');
+    }catch(e){ st.className='status err'; st.textContent=e.message; }
+  }
+  $('go').onclick=run; $('in').addEventListener('input',run);
+  $('sample').onclick=()=>{ $('in').value=SAMPLE; run(); };
+})();
+</script>

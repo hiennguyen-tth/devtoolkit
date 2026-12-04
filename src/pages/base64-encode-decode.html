@@ -1,0 +1,100 @@
+<!--{"title":"Base64 Encode & Decode Online — UTF-8 Safe, URL-Safe, File to Base64","description":"Encode text to Base64 or decode Base64 to text with full UTF-8 (emoji, accents) support. URL-safe Base64, missing padding handled, and file to Base64 / data URI conversion — all in your browser.","h1":"Base64 Encoder & Decoder","short":"Base64","category":"encode","icon":"🔤","order":30,
+"faq":[["Why does btoa() throw 'The string to be encoded contains characters outside of the Latin1 range'?","btoa() only accepts characters with code points 0-255. To encode text such as 'héllo' or emoji you must first convert it to UTF-8 bytes, e.g. with new TextEncoder().encode(text), and then Base64-encode those bytes. This tool does exactly that."],
+["Is Base64 encryption?","No. Base64 is an encoding, not encryption. Anyone can decode it without a key. Never use Base64 to hide passwords or secrets; it only makes binary data safe to transport as text."],
+["What is URL-safe Base64?","URL-safe Base64 (RFC 4648 section 5, often called base64url) replaces + with - and / with _ and usually drops the trailing = padding, so the value can be placed in URLs and filenames without escaping. JWTs use base64url."],
+["Why is Base64 output bigger than the input?","Base64 represents every 3 bytes as 4 characters, so the output is about 33% larger than the input (plus up to 2 padding characters)."]]}-->
+<div class="box">
+  <label for="in">Input</label>
+  <textarea id="in" class="wrapit" spellcheck="false" placeholder="Type text to encode, or paste Base64 to decode"></textarea>
+  <div class="row">
+    <button class="btn" id="enc">Encode ↓</button>
+    <button class="btn" id="dec">Decode ↓</button>
+    <label class="inl"><input type="checkbox" id="urlsafe"> URL-safe (base64url)</label>
+    <label class="inl"><input type="checkbox" id="nopad"> No padding</label>
+    <button class="btn ghost" id="swap">↑ Use output as input</button>
+  </div>
+  <div id="status" class="status"></div>
+  <div class="outhead"><b>Output</b><button class="btn ghost sm" data-copy="out">Copy</button></div>
+  <textarea id="out" class="wrapit" readonly spellcheck="false"></textarea>
+</div>
+
+<div class="box">
+  <h2 style="margin-top:0">File → Base64</h2>
+  <p class="muted">Pick an image, font or any file. It is read locally with the FileReader API and never uploaded.</p>
+  <input type="file" id="file">
+  <div id="fstatus" class="status"></div>
+  <div class="outhead"><b>Data URI</b><button class="btn ghost sm" data-copy="furi">Copy</button></div>
+  <textarea id="furi" class="wrapit" readonly style="min-height:90px"></textarea>
+  <div class="outhead"><b>Raw Base64</b><button class="btn ghost sm" data-copy="fraw">Copy</button></div>
+  <textarea id="fraw" class="wrapit" readonly style="min-height:90px"></textarea>
+  <div id="prev"></div>
+</div>
+
+<section class="article">
+<h2>How Base64 works</h2>
+<p>Base64 takes the input <b>bytes</b>, splits them into groups of 24 bits (3 bytes) and maps each 6-bit chunk to one of 64 printable characters: <code>A–Z</code>, <code>a–z</code>, <code>0–9</code>, <code>+</code> and <code>/</code>. If the input length is not a multiple of 3, the output is padded with one or two <code>=</code> characters. For example, <code>Man</code> (bytes 77 97 110) becomes <code>TWFu</code>, and <code>Ma</code> becomes <code>TWE=</code>.</p>
+<p>Because Base64 works on bytes, text must first be turned into bytes using a character encoding. This tool always uses <b>UTF-8</b>, the encoding used by the web, JSON and virtually all modern APIs. That is why <code>héllo</code> encodes to <code>aMOpbGxv</code> — the <code>é</code> is two bytes (<code>C3 A9</code>) in UTF-8.</p>
+
+<h2>Where you meet Base64</h2>
+<ul>
+<li><b>HTTP Basic auth:</b> the header <code>Authorization: Basic dXNlcjpwYXNz</code> is just <code>user:pass</code> in Base64 — which is why Basic auth must only be used over HTTPS.</li>
+<li><b>Data URIs:</b> <code>data:image/png;base64,iVBORw0…</code> embeds small images directly in HTML or CSS.</li>
+<li><b>JWTs</b> and many API tokens use base64url for their segments.</li>
+<li><b>Email attachments</b> (MIME) and Kubernetes <code>Secret</code> values are Base64-encoded.</li>
+</ul>
+
+<h2>Encoding Base64 in code (UTF-8 safe)</h2>
+<pre class="ex">// Browser / modern JS
+const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+const txt = new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0)));
+
+// Node.js
+Buffer.from(text, 'utf8').toString('base64');      // 'base64url' for URL-safe
+
+# Python
+base64.b64encode(text.encode('utf-8')).decode()
+
+# Shell
+echo -n 'héllo' | base64      # -n matters: without it the newline is encoded too</pre>
+
+<h2>Decoding tips</h2>
+<ul>
+<li>Whitespace and line breaks (common in PEM files and emails) are ignored by the decoder.</li>
+<li>Both standard and URL-safe alphabets are accepted, and missing <code>=</code> padding is added automatically.</li>
+<li>If the decoded bytes are not valid UTF-8 (for example a binary file), the tool shows a hex dump instead of garbled text.</li>
+</ul>
+</section>
+
+<script>
+(function(){
+  function bytesToB64(bytes){ let s=''; const CH=0x8000; for(let i=0;i<bytes.length;i+=CH) s+=String.fromCharCode.apply(null,bytes.subarray(i,i+CH)); return btoa(s); }
+  function opts(b64){ if($('urlsafe').checked) b64=b64.replace(/\+/g,'-').replace(/\//g,'_'); if($('nopad').checked) b64=b64.replace(/=+$/,''); return b64; }
+  function b64ToBytes(s){
+    s=s.replace(/\s+/g,'').replace(/-/g,'+').replace(/_/g,'/');
+    if(/[^A-Za-z0-9+/=]/.test(s)) throw new Error('Input contains characters that are not valid Base64.');
+    s=s.replace(/=+$/,''); if(s.length%4===1) throw new Error('Invalid Base64 length (one character too many or too few).');
+    s+='='.repeat((4-s.length%4)%4);
+    const bin=atob(s); const b=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) b[i]=bin.charCodeAt(i); return b;
+  }
+  const hex=b=>Array.from(b.slice(0,4096),x=>x.toString(16).padStart(2,'0')).join(' ');
+  function ok(m){ $('status').className='status ok'; $('status').textContent=m; }
+  function err(m){ $('status').className='status err'; $('status').textContent=m; }
+  $('enc').onclick=()=>{ const b=new TextEncoder().encode($('in').value); $('out').value=opts(bytesToB64(b)); ok(`Encoded ${b.length} UTF-8 bytes → ${$('out').value.length} characters.`); };
+  $('dec').onclick=()=>{
+    try{ const b=b64ToBytes($('in').value);
+      try{ $('out').value=new TextDecoder('utf-8',{fatal:true}).decode(b); ok(`Decoded ${b.length} bytes as UTF-8 text.`); }
+      catch(_){ $('out').value=hex(b)+(b.length>4096?' …':''); ok(`Decoded ${b.length} bytes, but they are not valid UTF-8 text (binary data?). Showing hex.`); }
+    }catch(e){ $('out').value=''; err(e.message); }
+  };
+  $('swap').onclick=()=>{ $('in').value=$('out').value; $('out').value=''; $('status').className='status'; $('status').textContent=''; };
+  $('file').onchange=()=>{
+    const f=$('file').files[0]; if(!f) return;
+    if(f.size>25*1024*1024){ $('fstatus').className='status err'; $('fstatus').textContent='File is larger than 25 MB; Base64 output would be too large to handle comfortably in a text box.'; return; }
+    const r=new FileReader();
+    r.onload=()=>{ const uri=r.result; $('furi').value=uri; $('fraw').value=uri.slice(uri.indexOf(',')+1);
+      $('fstatus').className='status ok'; $('fstatus').textContent=`${f.name} (${f.type||'unknown type'}, ${f.size.toLocaleString('en-US')} bytes) → ${$('fraw').value.length.toLocaleString('en-US')} Base64 characters.`;
+      $('prev').innerHTML=/^image\//.test(f.type)?`<img src="${esc(uri)}" alt="preview" style="max-width:100%;max-height:200px;margin-top:10px;border-radius:8px">`:''; };
+    r.readAsDataURL(f);
+  };
+})();
+</script>

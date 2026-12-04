@@ -1,0 +1,16 @@
+<!--{"title":"About DevToolKit — Free Browser-Based Developer Tools","description":"DevToolKit is a small collection of free developer utilities that run entirely in your browser. Learn why we built it and how the tools handle your data.","h1":"About DevToolKit","category":"info","order":900}-->
+<div class="article">
+<p>DevToolKit is a collection of small, focused utilities for everyday programming chores: formatting JSON, decoding a JWT during an incident, figuring out what a cron line really does, converting an epoch timestamp from a log file, or comparing two config files.</p>
+<h2>Why another set of developer tools?</h2>
+<p>Many online tools send what you paste to a server. That is a real problem when the input is an access token, a customer record or a production log. Every tool on DevToolKit is written in plain JavaScript that runs <b>on your device</b>. There is no backend that receives your input, no account and no upload. You can verify this yourself: open your browser's developer tools, switch to the Network tab and use any tool — no request containing your data is made.</p>
+<h2>What we focus on</h2>
+<ul>
+<li><b>Correctness.</b> Tools rely on standard browser APIs where they exist (<code>JSON.parse</code>, Web Crypto, <code>Intl</code>, <code>RegExp</code>) and are tested against known reference values, such as the official SHA-256 and MD5 test vectors.</li>
+<li><b>Explanations, not just buttons.</b> Each page explains how the underlying format or algorithm works and lists the gotchas that tend to cause bugs in production.</li>
+<li><b>Speed on any device.</b> Pages are static HTML with no frameworks, so they load quickly on a phone during an on-call shift.</li>
+</ul>
+<h2>How the site is funded</h2>
+<p>DevToolKit is free to use and is supported by advertising served by Google AdSense. Ads never have access to what you type into the tools. See the <a href="/privacy-policy/">Privacy Policy</a> for details.</p>
+<h2>Feedback</h2>
+<p>Found a bug, an edge case we handle wrongly, or a tool you would like to see? Please <a href="/contact/">get in touch</a>.</p>
+</div>

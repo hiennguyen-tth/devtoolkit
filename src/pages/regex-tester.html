@@ -1,0 +1,93 @@
+<!--{"title":"Regex Tester Online — Test JavaScript Regular Expressions with Highlighting","description":"Test JavaScript regular expressions live: highlight every match, list capture groups and named groups, preview replacements, and see clear error messages. Includes a regex cheat sheet.","h1":"Regex Tester (JavaScript)","short":"Regex Tester","category":"text","icon":"🔎","order":40,
+"faq":[["Why does my regex only find the first match?","Without the g (global) flag, JavaScript's match and replace stop after the first match. Add the g flag. This tester always lists all matches, but the replacement preview respects your flags exactly like String.prototype.replace does."],
+["How do I make the dot match newlines?","Add the s (dotAll) flag. Without it, . matches any character except line terminators. The older workaround is [\\s\\S], which works in every engine."],
+["Is JavaScript regex the same as PCRE, Python or Java regex?","Mostly, but not entirely. JavaScript supports lookbehind, named groups (?<name>...) and Unicode property escapes \\p{L} with the u flag, but it has no possessive quantifiers, no atomic groups and no recursion, and inline modifiers such as (?i:...) only exist in the newest engines. Test in the same engine you deploy to."],
+["Why does the page freeze with some patterns?","Patterns with nested quantifiers such as (a+)+$ can cause catastrophic backtracking: the engine tries an exponential number of paths on input that almost matches. This is the cause of many ReDoS vulnerabilities. Rewrite the pattern so that each character can be matched in only one way."]]}-->
+<div class="box">
+  <div class="row" style="flex-wrap:nowrap;gap:4px"><span class="mono" style="font-size:1.2rem;color:var(--muted)">/</span><input id="pat" class="mono" spellcheck="false" autocomplete="off" value="(?&lt;user&gt;[\w.+-]+)@(?&lt;domain&gt;[\w-]+(?:\.[\w-]+)+)"><span class="mono" style="font-size:1.2rem;color:var(--muted)">/</span><input id="flags" class="mono" spellcheck="false" value="g" style="width:70px" aria-label="Flags"></div>
+  <div class="row" id="fl"></div>
+  <label for="txt">Test string</label>
+  <textarea id="txt" class="wrapit" spellcheck="false">Contact ada@example.com or grace.hopper+news@navy.mil.
+Invalid: bob@localhost, @nobody.org</textarea>
+  <div id="status" class="status"></div>
+  <div class="outhead"><b>Highlighted matches</b></div>
+  <div id="hl" class="out" style="background:#fff;color:var(--ink);border:1px solid var(--line)"></div>
+  <div class="outhead"><b>Replace with (optional, supports $1, $&lt;name&gt;, $&amp;)</b></div>
+  <input id="rep" class="mono" spellcheck="false" placeholder="e.g. $<user> at $<domain>">
+  <pre id="repout" class="out" style="margin-top:8px;display:none"></pre>
+  <div class="outhead"><b>Match details</b></div>
+  <div id="list"></div>
+</div>
+
+<section class="article">
+<h2>How to use this regex tester</h2>
+<p>Type a pattern between the slashes and flags after the closing slash. The test string is matched live with the browser's own <code>RegExp</code> engine, so what you see is exactly what <code>str.match()</code>, <code>matchAll()</code> and <code>replace()</code> will do in Node.js, Deno, Bun and every modern browser. Each match is highlighted, and the table lists its position, numbered groups and named groups.</p>
+
+<h2>Flags</h2>
+<table>
+<tr><th>Flag</th><th>Name</th><th>Effect</th></tr>
+<tr><td><code>g</code></td><td>global</td><td>Find all matches instead of the first one.</td></tr>
+<tr><td><code>i</code></td><td>ignoreCase</td><td>Case-insensitive matching.</td></tr>
+<tr><td><code>m</code></td><td>multiline</td><td><code>^</code> and <code>$</code> match at every line start/end, not only the whole string.</td></tr>
+<tr><td><code>s</code></td><td>dotAll</td><td><code>.</code> also matches newlines.</td></tr>
+<tr><td><code>u</code></td><td>unicode</td><td>Treat the pattern as Unicode code points; enables <code>\p{…}</code>. Recommended for any non-ASCII text.</td></tr>
+<tr><td><code>y</code></td><td>sticky</td><td>Match only at <code>lastIndex</code>; used in tokenizers.</td></tr>
+</table>
+
+<h2>Cheat sheet</h2>
+<table>
+<tr><th>Token</th><th>Matches</th></tr>
+<tr><td><code>\d \w \s</code></td><td>digit, word character [A-Za-z0-9_], whitespace (uppercase = negation)</td></tr>
+<tr><td><code>[abc] [^abc] [a-z]</code></td><td>character set, negated set, range</td></tr>
+<tr><td><code>* + ? {2,5}</code></td><td>0+, 1+, 0 or 1, between 2 and 5 times (add <code>?</code> for lazy: <code>*?</code>)</td></tr>
+<tr><td><code>^ $ \b</code></td><td>start, end, word boundary</td></tr>
+<tr><td><code>(…) (?:…) (?&lt;name&gt;…)</code></td><td>capturing, non-capturing, named group</td></tr>
+<tr><td><code>(?=…) (?!…) (?&lt;=…) (?&lt;!…)</code></td><td>lookahead, negative lookahead, lookbehind, negative lookbehind</td></tr>
+<tr><td><code>\1 \k&lt;name&gt;</code></td><td>back-reference to a group</td></tr>
+</table>
+
+<h2>Practical patterns</h2>
+<pre class="ex">ISO date           ^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$
+Hex color          ^#(?:[0-9a-fA-F]{3}){1,2}$
+IPv4 (strict)      ^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)$
+Trailing spaces    [ \t]+$          (with the m flag)
+Semantic version   ^\d+\.\d+\.\d+(?:-[\w.]+)?(?:\+[\w.]+)?$</pre>
+<p>Validating email addresses with a regex is a classic trap: the sample pattern above is deliberately simple. For real sign-up forms, check for an <code>@</code>, then send a confirmation email.</p>
+</section>
+
+<script>
+(function(){
+  const FL=[['g','global'],['i','ignore case'],['m','multiline'],['s','dotAll'],['u','unicode'],['y','sticky']];
+  $('fl').innerHTML=FL.map(([f,n])=>`<label class="inl"><input type="checkbox" data-f="${f}"> <code>${f}</code> ${n}</label>`).join('');
+  function syncBoxes(){ const v=$('flags').value; document.querySelectorAll('[data-f]').forEach(c=>c.checked=v.includes(c.dataset.f)); }
+  $('fl').addEventListener('change',()=>{ const order='dgimsuvy'; let v=''; for(const c of order){ const box=document.querySelector(`[data-f="${c}"]`); if(box?box.checked:$('flags').value.includes(c)) v+=c; } $('flags').value=v; run(); });
+  let timer;
+  function run(){
+    clearTimeout(timer); timer=setTimeout(exec,120);
+  }
+  function exec(){
+    syncBoxes();
+    const st=$('status'), text=$('txt').value; let re;
+    try{ re=new RegExp($('pat').value,$('flags').value); }
+    catch(e){ st.className='status err'; st.textContent=e.message; $('hl').textContent=text; $('list').innerHTML=''; $('repout').style.display='none'; return; }
+    if(!$('pat').value){ st.className='status'; st.textContent=''; $('hl').textContent=text; $('list').innerHTML=''; return; }
+    const all=new RegExp(re.source,re.flags.includes('g')?re.flags:re.flags+'g');
+    const ms=[]; let m; const t0=performance.now();
+    while((m=all.exec(text))!==null){ ms.push(m); if(m[0]==='') all.lastIndex+=(re.unicode&&text.codePointAt(all.lastIndex)>0xffff)?2:1; if(ms.length>=5000||performance.now()-t0>1500) break; if(re.sticky&&!re.global&&ms.length) break; }
+    const shown=re.global?ms:ms.slice(0,1);
+    let html='', pos=0;
+    shown.forEach((x,i)=>{ html+=esc(text.slice(pos,x.index))+`<mark class="${i%2?'alt':''}" title="Match ${i+1}">${esc(x[0])||'&#8203;'}</mark>`; pos=x.index+x[0].length; });
+    $('hl').innerHTML=html+esc(text.slice(pos));
+    st.className=shown.length?'status ok':'status err';
+    st.textContent=shown.length?`${shown.length} match${shown.length>1?'es':''}${re.global?'':' (first only — add the g flag to find all)'}${ms.length>=5000?' (stopped at 5000)':''}.`:'No match.';
+    $('list').innerHTML=shown.length?'<div class="scroll"><table><tr><th>#</th><th>Index</th><th>Match</th><th>Groups</th></tr>'+shown.slice(0,500).map((x,i)=>{
+      const g=[]; for(let k=1;k<x.length;k++) g.push(`$${k}: ${x[k]===undefined?'(undefined)':JSON.stringify(x[k])}`);
+      if(x.groups) for(const [k,v] of Object.entries(x.groups)) g.push(`${k}: ${v===undefined?'(undefined)':JSON.stringify(v)}`);
+      return `<tr><td>${i+1}</td><td>${x.index}</td><td class="mono">${esc(JSON.stringify(x[0]))}</td><td class="mono">${esc(g.join('\n')).replace(/\n/g,'<br>')||'—'}</td></tr>`; }).join('')+'</table></div>':'';
+    const r=$('rep').value;
+    if(r){ $('repout').style.display='block'; $('repout').textContent=text.replace(re,r); } else $('repout').style.display='none';
+  }
+  ['pat','flags','txt','rep'].forEach(i=>$(i).addEventListener('input',run));
+  exec();
+})();
+</script>

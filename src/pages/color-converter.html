@@ -1,0 +1,73 @@
+<!--{"title":"Color Converter — HEX to RGB, RGB to HSL, HSL to HEX (with Alpha)","description":"Convert colors between HEX, RGB and HSL (including 8-digit HEX and alpha), preview the color, and check WCAG contrast against white and black text. Copy CSS-ready values.","h1":"Color Converter (HEX ⇄ RGB ⇄ HSL)","short":"Color Converter","category":"data","icon":"🎨","order":12,
+"faq":[["How do I convert HEX to RGB?","Split the 6-digit HEX code into three pairs and convert each pair from base 16 to base 10. #1E90FF becomes 1E=30, 90=144, FF=255, so rgb(30, 144, 255). A 3-digit code like #0af is shorthand for #00aaff."],
+["What does the alpha channel in 8-digit HEX mean?","The last two digits of #RRGGBBAA are opacity from 00 (fully transparent) to FF (fully opaque). For example #00000080 is black at about 50% opacity, the same as rgb(0 0 0 / 0.5). All modern browsers support 8-digit HEX in CSS."],
+["Why use HSL instead of RGB?","HSL (hue, saturation, lightness) matches how people think about color. Keeping the hue and saturation and changing only the lightness gives you consistent tints and shades for hover states or a design palette, which is awkward to do with RGB numbers."],
+["What contrast ratio do I need for accessible text?","WCAG 2.x level AA requires a contrast ratio of at least 4.5:1 for normal text and 3:1 for large text (about 24px, or 18.66px bold). Level AAA requires 7:1 and 4.5:1. The tool shows the ratio of your color against white and black."]]}-->
+<div class="box">
+  <div class="form">
+    <label>Any color (HEX, rgb(), hsl())<input id="in" class="mono" spellcheck="false" value="#0369a1"></label>
+    <label>Picker<input id="pick" type="color" value="#0369a1" style="height:44px;padding:4px"></label>
+  </div>
+  <div id="status" class="status"></div>
+  <div id="sw" class="swatch" style="margin-top:12px"></div>
+  <div class="scroll" style="margin-top:12px"><table id="res"></table></div>
+  <div id="contrast" style="margin-top:12px"></div>
+</div>
+
+<section class="article">
+<h2>How the color formats relate</h2>
+<p><b>HEX</b> and <b>RGB</b> are two spellings of the same thing: the amount of red, green and blue light on a 0–255 scale. HEX writes each channel as two hexadecimal digits (<code>#0369a1</code>), RGB writes them as decimals (<code>rgb(3, 105, 161)</code>). <b>HSL</b> describes the same color as a hue angle on the color wheel (0–360°, red = 0, green = 120, blue = 240), a saturation percentage and a lightness percentage. The converter goes HEX/RGB → HSL with the standard formulas from the CSS Color specification and rounds HSL to whole numbers, so a round trip may differ by 1 in a channel.</p>
+
+<h2>Examples</h2>
+<table>
+<tr><th>HEX</th><th>RGB</th><th>HSL</th></tr>
+<tr><td><code>#ff0000</code></td><td><code>rgb(255, 0, 0)</code></td><td><code>hsl(0, 100%, 50%)</code></td></tr>
+<tr><td><code>#808080</code></td><td><code>rgb(128, 128, 128)</code></td><td><code>hsl(0, 0%, 50%)</code></td></tr>
+<tr><td><code>#1e90ff</code></td><td><code>rgb(30, 144, 255)</code></td><td><code>hsl(210, 100%, 56%)</code></td></tr>
+</table>
+
+<h2>Gotchas</h2>
+<ul>
+<li><b>Modern CSS syntax:</b> <code>rgb(3 105 161 / 50%)</code> (space-separated, slash for alpha) is equivalent to <code>rgba(3, 105, 161, 0.5)</code>. Both are accepted here.</li>
+<li><b>Contrast is computed on opaque colors.</b> A semi-transparent color's real contrast depends on what is behind it, so alpha is ignored in the contrast check.</li>
+<li><b>Named colors</b> such as <code>rebeccapurple</code> are also accepted, since the browser resolves them for us.</li>
+</ul>
+</section>
+
+<script>
+(function(){
+  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+  function parse(s){
+    s=s.trim().toLowerCase(); let m;
+    if((m=s.match(/^#?([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/))){ let h=m[1]; if(h.length<=4) h=[...h].map(c=>c+c).join(''); return {r:parseInt(h.slice(0,2),16),g:parseInt(h.slice(2,4),16),b:parseInt(h.slice(4,6),16),a:h.length===8?parseInt(h.slice(6,8),16)/255:1}; }
+    const num=(x,max)=>x.endsWith('%')?parseFloat(x)/100*max:parseFloat(x);
+    if((m=s.match(/^rgba?\(([^)]+)\)$/))){ const p=m[1].replace(/\s*\/\s*/,' / ').split(/[\s,\/]+/).filter(Boolean); if(p.length<3) return null; const c={r:clamp(Math.round(num(p[0],255)),0,255),g:clamp(Math.round(num(p[1],255)),0,255),b:clamp(Math.round(num(p[2],255)),0,255),a:p[3]!==undefined?clamp(num(p[3],1),0,1):1}; return [c.r,c.g,c.b,c.a].some(isNaN)?null:c; }
+    if((m=s.match(/^hsla?\(([^)]+)\)$/))){ const p=m[1].split(/[\s,\/]+/).filter(Boolean); if(p.length<3) return null; const h=parseFloat(p[0]),sa=parseFloat(p[1])/100,l=parseFloat(p[2])/100; if([h,sa,l].some(isNaN)) return null; const c=hsl2rgb(h,clamp(sa,0,1),clamp(l,0,1)); c.a=p[3]!==undefined?clamp(num(p[3],1),0,1):1; return c; }
+    // named colors via the browser
+    const ctx=document.createElement('canvas').getContext('2d'); ctx.fillStyle='#010203'; ctx.fillStyle=s; if(ctx.fillStyle!=='#010203'||s==='#010203') return parse(ctx.fillStyle.startsWith('#')?ctx.fillStyle:ctx.fillStyle);
+    return null;
+  }
+  function hsl2rgb(h,s,l){ h=((h%360)+360)%360; const k=n=>(n+h/30)%12, a=s*Math.min(l,1-l), f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1)); return {r:Math.round(f(0)*255),g:Math.round(f(8)*255),b:Math.round(f(4)*255)}; }
+  function rgb2hsl({r,g,b}){ r/=255;g/=255;b/=255; const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn; let h=0; const l=(mx+mn)/2; const s=d===0?0:d/(1-Math.abs(2*l-1)); if(d){ h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4; h*=60; if(h<0) h+=360; } return {h:Math.round(h)%360,s:Math.round(s*100),l:Math.round(l*100)}; }
+  const hx=n=>n.toString(16).padStart(2,'0');
+  const lum=({r,g,b})=>{ const f=c=>{ c/=255; return c<=0.03928?c/12.92:Math.pow((c+0.055)/1.055,2.4); }; return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b); };
+  const ratio=(a,b)=>{ const x=lum(a),y=lum(b); return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); };
+  window.colorConvert=s=>{ const c=parse(s); if(!c) return null; const h=rgb2hsl(c); return {hex:'#'+hx(c.r)+hx(c.g)+hx(c.b),rgb:`rgb(${c.r}, ${c.g}, ${c.b})`,hsl:`hsl(${h.h}, ${h.s}%, ${h.l}%)`}; };
+  function run(fromPicker){
+    const c=parse($('in').value), st=$('status');
+    if(!c){ st.className='status err'; st.textContent='Unrecognized color. Try #1e90ff, rgb(30, 144, 255) or hsl(210, 100%, 56%).'; return; }
+    st.className='status'; st.textContent='';
+    const h=rgb2hsl(c), A=Math.round(c.a*100)/100, hex='#'+hx(c.r)+hx(c.g)+hx(c.b);
+    if(!fromPicker) $('pick').value=hex;
+    $('sw').style.background=`rgba(${c.r},${c.g},${c.b},${A})`;
+    const rows=[['HEX',hex],['HEX + alpha',hex+hx(Math.round(c.a*255))],['RGB',`rgb(${c.r}, ${c.g}, ${c.b})`],['RGBA',`rgba(${c.r}, ${c.g}, ${c.b}, ${A})`],['HSL',`hsl(${h.h}, ${h.s}%, ${h.l}%)`],['HSLA',`hsla(${h.h}, ${h.s}%, ${h.l}%, ${A})`],['CSS modern',`rgb(${c.r} ${c.g} ${c.b}${A<1?' / '+A:''})`]];
+    $('res').innerHTML=rows.map(([k,v],i)=>`<tr><th style="width:120px">${k}</th><td class="mono" id="v${i}">${v}</td><td style="width:60px"><button class="btn ghost sm" data-copy="v${i}">Copy</button></td></tr>`).join('');
+    const w=ratio(c,{r:255,g:255,b:255}), k=ratio(c,{r:0,g:0,b:0});
+    const grade=x=>x>=7?'AAA':x>=4.5?'AA':x>=3?'AA large text only':'fails';
+    $('contrast').innerHTML=`<div class="two"><div style="background:${hex};color:#fff;padding:12px;border-radius:10px"><b>White text</b> — ${w.toFixed(2)}:1 (${grade(w)})</div><div style="background:${hex};color:#000;padding:12px;border-radius:10px"><b>Black text</b> — ${k.toFixed(2)}:1 (${grade(k)})</div></div>`;
+  }
+  $('in').addEventListener('input',()=>run(false));
+  $('pick').addEventListener('input',()=>{ $('in').value=$('pick').value; run(true); });
+  run(false);
+})();
+</script>

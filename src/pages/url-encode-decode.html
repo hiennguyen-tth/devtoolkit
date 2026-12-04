@@ -1,0 +1,77 @@
+<!--{"title":"URL Encode & Decode Online — Percent-Encoding + Query String Parser","description":"Percent-encode or decode URLs and query parameters (encodeURIComponent / encodeURI), handle + as space, and parse any URL's query string into a readable key/value table. Runs locally.","h1":"URL Encoder / Decoder & Query String Parser","short":"URL Encode","category":"encode","icon":"🔗","order":32,
+"faq":[["What is the difference between encodeURI and encodeURIComponent?","encodeURI is meant for a full URL and leaves characters with special meaning in URLs (: / ? # & = +) untouched. encodeURIComponent is meant for a single value such as a query parameter and encodes those characters too. Use encodeURIComponent for parameter values; using encodeURI there breaks values that contain & or =."],
+["Should a space be encoded as %20 or +?","In the path and in general percent-encoding, a space is %20. In HTML form data (application/x-www-form-urlencoded), which is also what URLSearchParams produces, a space is +. When decoding query strings that came from forms, enable 'Treat + as space'."],
+["Why do I get 'URI malformed' when decoding?","decodeURIComponent throws when it meets a % that is not followed by two hex digits, or a sequence that is not valid UTF-8 (for example %E9 on its own, which is Latin-1 é). Encode a literal percent sign as %25."],
+["Which characters are never encoded?","encodeURIComponent leaves A-Z a-z 0-9 and - _ . ! ~ * ' ( ) unchanged. RFC 3986 considers only - _ . ~ as 'unreserved', so some strict APIs (for example OAuth 1.0 signatures) require encoding ! * ' ( ) as well; the 'RFC 3986 strict' option does that."]]}-->
+<div class="box">
+  <label for="in">Input</label>
+  <textarea id="in" class="wrapit" spellcheck="false" style="min-height:120px" placeholder="https://example.com/search?q=café & crème&page=2"></textarea>
+  <div class="row">
+    <button class="btn" id="enc">Encode ↓</button>
+    <button class="btn" id="dec">Decode ↓</button>
+    <select id="mode" style="width:auto" aria-label="Encoding mode"><option value="comp">Component (encodeURIComponent)</option><option value="strict">RFC 3986 strict</option><option value="uri">Full URL (encodeURI)</option></select>
+    <label class="inl"><input type="checkbox" id="plus"> Treat + as space</label>
+  </div>
+  <div id="status" class="status"></div>
+  <div class="outhead"><b>Output</b><button class="btn ghost sm" data-copy="out">Copy</button></div>
+  <textarea id="out" class="wrapit" readonly spellcheck="false" style="min-height:120px"></textarea>
+</div>
+
+<div class="box">
+  <h2 style="margin-top:0">Query string parser</h2>
+  <label for="q">Full URL or query string</label>
+  <input id="q" class="mono" spellcheck="false" placeholder="https://shop.example/list?utm_source=news&tag=a&tag=b&q=red+shoes">
+  <div id="qstatus" class="status"></div>
+  <div id="parts"></div>
+</div>
+
+<section class="article">
+<h2>What URL encoding does</h2>
+<p>URLs may only contain a limited set of ASCII characters. Everything else — spaces, accented letters, emoji, and characters that have a structural meaning such as <code>&amp;</code>, <code>=</code>, <code>?</code> and <code>#</code> — must be <b>percent-encoded</b>: the character is converted to UTF-8 bytes and each byte is written as <code>%</code> followed by two hex digits. For example <code>café</code> becomes <code>caf%C3%A9</code> and a space becomes <code>%20</code>.</p>
+
+<h2>Examples</h2>
+<table>
+<tr><th>Input</th><th>encodeURIComponent</th><th>encodeURI</th></tr>
+<tr><td><code>a b&amp;c=d</code></td><td><code>a%20b%26c%3Dd</code></td><td><code>a%20b&amp;c=d</code></td></tr>
+<tr><td><code>https://x.io/?q=1</code></td><td><code>https%3A%2F%2Fx.io%2F%3Fq%3D1</code></td><td><code>https://x.io/?q=1</code></td></tr>
+<tr><td><code>100% 😀</code></td><td><code>100%25%20%F0%9F%98%80</code></td><td><code>100%25%20%F0%9F%98%80</code></td></tr>
+</table>
+
+<h2>Gotchas</h2>
+<ul>
+<li><b>Double encoding.</b> If you see <code>%2520</code> in a URL, a value was encoded twice (<code>%</code> → <code>%25</code>). Decode once and check where the second encoding happened, often a framework re-encoding a value you already encoded.</li>
+<li><b>Repeated keys.</b> <code>?tag=a&amp;tag=b</code> is valid and common for arrays. Some frameworks keep only the last value, PHP needs <code>tag[]=</code>. The parser above lists every occurrence.</li>
+<li><b>The fragment</b> (<code>#…</code>) is never sent to the server. OAuth implicit flows put tokens there for exactly that reason.</li>
+<li><b>Building URLs in code:</b> prefer <code>new URL()</code> and <code>url.searchParams.set(k, v)</code> in JavaScript, <code>urllib.parse.urlencode</code> in Python, or <code>url.Values</code> in Go instead of concatenating strings.</li>
+</ul>
+</section>
+
+<script>
+(function(){
+  const strict=s=>encodeURIComponent(s).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+  function ok(id,m){ $(id).className='status ok'; $(id).textContent=m; }
+  function err(id,m){ $(id).className='status err'; $(id).textContent=m; }
+  $('enc').onclick=()=>{ const v=$('in').value, m=$('mode').value;
+    try{ $('out').value=m==='uri'?encodeURI(v):m==='strict'?strict(v):encodeURIComponent(v); ok('status','Encoded.'); }
+    catch(e){ err('status','Cannot encode: the text contains an unpaired surrogate (broken emoji).'); } };
+  $('dec').onclick=()=>{ let v=$('in').value; if($('plus').checked) v=v.replace(/\+/g,' ');
+    try{ $('out').value=$('mode').value==='uri'?decodeURI(v):decodeURIComponent(v); ok('status','Decoded.'+(/%[0-9A-Fa-f]{2}/.test($('out').value)?' The result still contains percent-escapes — it may have been encoded twice.':'')); }
+    catch(e){ const bad=v.match(/%(?![0-9A-Fa-f]{2})|%[0-9A-Fa-f]{2}/); err('status','URI malformed: there is a "%" not followed by two hex digits, or a byte sequence that is not valid UTF-8.'); } };
+  function dec(s){ try{ return decodeURIComponent(s.replace(/\+/g,' ')); }catch(e){ return s+'  (malformed)'; } }
+  function parse(){
+    const raw=$('q').value.trim(); $('parts').innerHTML='';
+    if(!raw){ $('qstatus').className='status'; $('qstatus').textContent=''; return; }
+    let info='', query=raw;
+    try{ const u=new URL(raw);
+      info=`<h3>URL parts</h3><div class="scroll"><table>${[['Protocol',u.protocol],['Host',u.hostname],['Port',u.port||'(default)'],['Path',decodeURIComponent(u.pathname)],['Query',u.search],['Fragment',u.hash]].map(([k,v])=>`<tr><th style="width:30%">${k}</th><td class="mono">${esc(v||'—')}</td></tr>`).join('')}</table></div>`;
+      query=u.search;
+    }catch(_){ const i=raw.indexOf('?'); if(i>=0) query=raw.slice(i); }
+    query=query.replace(/^\?/,'').split('#')[0];
+    const pairs=query?query.split('&').filter(Boolean).map(p=>{ const i=p.indexOf('='); return i<0?[dec(p),'']:[dec(p.slice(0,i)),dec(p.slice(i+1))]; }):[];
+    $('parts').innerHTML=info+`<h3>Query parameters (${pairs.length})</h3>`+(pairs.length?`<div class="scroll"><table><tr><th>#</th><th>Key</th><th>Value (decoded)</th></tr>${pairs.map(([k,v],i)=>`<tr><td>${i+1}</td><td class="mono">${esc(k)}</td><td class="mono">${esc(v)}</td></tr>`).join('')}</table></div>`:'<p class="muted">No query parameters found.</p>');
+    ok('qstatus',`Found ${pairs.length} parameter${pairs.length===1?'':'s'}.`);
+  }
+  $('q').addEventListener('input',parse);
+  $('q').value='https://shop.example/list?utm_source=news&tag=a&tag=b&q=red+shoes&name=Jos%C3%A9#top'; parse();
+})();
+</script>

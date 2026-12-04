@@ -1,0 +1,81 @@
+<!--{"title":"UUID Generator — Bulk Generate UUID v4 and v7 Online (Random & Time-Ordered)","description":"Generate random UUID v4 or time-ordered UUID v7 values in bulk with a cryptographically secure generator. Uppercase, no-hyphen and brace formats, plus a UUID inspector that shows version and v7 timestamp.","h1":"UUID Generator (v4 & v7)","short":"UUID Generator","category":"data","icon":"🆔","order":11,
+"faq":[["Should I use UUID v4 or v7 for database primary keys?","For new tables, UUID v7 is usually the better choice. Its first 48 bits are a millisecond timestamp, so new IDs are roughly sorted by creation time and get inserted at the end of B-tree indexes, which reduces page splits and index bloat compared to fully random v4 IDs. Use v4 when you do not want IDs to reveal creation time."],
+["Can two UUID v4 values collide?","In theory yes, in practice no. A v4 UUID has 122 random bits. You would need to generate about 2.7 quintillion (2.7 × 10^18) UUIDs to reach a 50% chance of a single collision, assuming a proper random generator such as crypto.getRandomValues."],
+["Are these UUIDs safe to use as secrets or tokens?","They are generated with the browser's cryptographically secure random generator, but UUIDs are designed as identifiers, not secrets. For session tokens or API keys use a dedicated token with at least 128 bits of entropy and no fixed structure. Never use v7 as a secret: half of it is a timestamp."],
+["What is the difference between a UUID and a GUID?","Nothing meaningful. GUID is Microsoft's name for the same 128-bit identifier defined in RFC 9562 (formerly RFC 4122). Windows tools often display GUIDs in uppercase and wrapped in braces, which you can select in the format options."]]}-->
+<div class="box">
+  <div class="form">
+    <label>Version<select id="ver"><option value="4">v4 — random</option><option value="7">v7 — time-ordered</option></select></label>
+    <label>How many (1–1000)<input id="cnt" type="number" min="1" max="1000" value="10"></label>
+    <label>Format<select id="fmt"><option value="std">Standard (lowercase)</option><option value="up">UPPERCASE</option><option value="nohy">No hyphens</option><option value="brace">{Braces} GUID</option></select></label>
+  </div>
+  <div class="row"><button class="btn" id="gen">Generate</button><button class="btn ghost" data-copy="out">Copy all</button></div>
+  <textarea id="out" readonly spellcheck="false" style="min-height:240px"></textarea>
+</div>
+
+<div class="box">
+  <h2 style="margin-top:0">UUID inspector</h2>
+  <input id="insp" class="mono" spellcheck="false" placeholder="Paste a UUID to see its version, variant and timestamp">
+  <div id="istatus" class="status"></div>
+  <div id="itable"></div>
+</div>
+
+<section class="article">
+<h2>How the UUIDs are generated</h2>
+<p><b>Version 4</b> UUIDs come from <code>crypto.randomUUID()</code>, the browser's built-in generator backed by the operating system's cryptographically secure random source. 122 of the 128 bits are random; the remaining 6 bits encode the version (<code>4</code>) and the variant (<code>8</code>, <code>9</code>, <code>a</code> or <code>b</code> at the start of the fourth group).</p>
+<p><b>Version 7</b> UUIDs follow RFC 9562 (published in 2024): the first 48 bits are the Unix time in milliseconds, followed by the version nibble <code>7</code>, 12 random bits, the variant bits and 62 more random bits. To keep IDs generated in the same millisecond in order, this generator increments the 12-bit field when the clock has not moved (the "monotonic counter" method from the RFC).</p>
+<pre class="ex">v4: 3f2504e0-4f89-4d3a-9a0c-0305e82c3301
+                  ^    ^ version 4, variant 9
+v7: 01936b2a-6c7e-7b41-8e9d-6f0a1c2b3d4e
+    └─timestamp─┘ ^ version 7</pre>
+
+<h2>v4 vs v7 at a glance</h2>
+<table>
+<tr><th></th><th>UUID v4</th><th>UUID v7</th></tr>
+<tr><td>Content</td><td>122 random bits</td><td>48-bit ms timestamp + 74 random bits</td></tr>
+<tr><td>Sortable by time</td><td>No</td><td>Yes</td></tr>
+<tr><td>Index-friendly as primary key</td><td>Poor (random inserts)</td><td>Good (append-mostly)</td></tr>
+<tr><td>Leaks creation time</td><td>No</td><td>Yes</td></tr>
+<tr><td>Native support</td><td>Everywhere</td><td>PostgreSQL 18 <code>uuidv7()</code>, newer libraries</td></tr>
+</table>
+
+<h2>Gotchas</h2>
+<ul>
+<li><b>Store UUIDs as binary,</b> not text, when the database supports it: PostgreSQL's <code>uuid</code> type takes 16 bytes, while <code>varchar(36)</code> takes 37+.</li>
+<li><b>Case:</b> RFC 9562 says UUIDs should be output in lowercase but compared case-insensitively. Normalize before comparing strings.</li>
+<li><b>Math.random() is not enough.</b> Hand-rolled generators that use <code>Math.random()</code> have produced real-world collisions; always use a CSPRNG like this page does.</li>
+</ul>
+</section>
+
+<script>
+(function(){
+  const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
+  const dash=h=>`${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+  function v4(){ if(crypto.randomUUID) return crypto.randomUUID(); const b=crypto.getRandomValues(new Uint8Array(16)); b[6]=b[6]&0x0f|0x40; b[8]=b[8]&0x3f|0x80; return dash(hex(b)); }
+  let lastMs=-1, seq=0;
+  function v7(){
+    let ms=Date.now(); const b=crypto.getRandomValues(new Uint8Array(16));
+    if(ms<=lastMs){ seq++; if(seq>0xfff){ lastMs++; seq=b[7]&0x3ff; } ms=lastMs; } else { seq=((b[6]&0x0f)<<8|b[7])&0x7ff; lastMs=ms; }
+    for(let i=5;i>=0;i--){ b[i]=ms%256; ms=Math.floor(ms/256); }
+    b[6]=0x70|(seq>>8); b[7]=seq&0xff; b[8]=b[8]&0x3f|0x80;
+    return dash(hex(b));
+  }
+  function format(u,f){ return f==='up'?u.toUpperCase():f==='nohy'?u.replace(/-/g,''):f==='brace'?'{'+u.toUpperCase()+'}':u; }
+  function gen(){ let n=Math.min(1000,Math.max(1,parseInt($('cnt').value)||1)); $('cnt').value=n; const g=$('ver').value==='7'?v7:v4; const f=$('fmt').value; const a=[]; for(let i=0;i<n;i++) a.push(format(g(),f)); $('out').value=a.join('\n'); }
+  function inspect(){
+    const raw=$('insp').value.trim(); const st=$('istatus'); $('itable').innerHTML='';
+    if(!raw){ st.className='status'; st.textContent=''; return; }
+    const h=raw.replace(/^urn:uuid:/i,'').replace(/[{}\-]/g,'').toLowerCase();
+    if(!/^[0-9a-f]{32}$/.test(h)){ st.className='status err'; st.textContent='Not a valid UUID: expected 32 hex digits (with or without hyphens).'; return; }
+    const ver=parseInt(h[12],16), vn=parseInt(h[16],16);
+    const variant=vn<8?'NCS (reserved)':vn<12?'RFC 9562 / RFC 4122':vn<14?'Microsoft (reserved)':'Future (reserved)';
+    const rows=[['Canonical form',dash(h)],['Version',h==='0'.repeat(32)?'Nil UUID':h==='f'.repeat(32)?'Max UUID':String(ver)+({1:' (time-based, MAC)',3:' (MD5 name-based)',4:' (random)',5:' (SHA-1 name-based)',6:' (reordered time)',7:' (Unix time-ordered)',8:' (custom)'}[ver]||'')],['Variant',variant]];
+    if(ver===7){ const ms=parseInt(h.slice(0,12),16); rows.push(['Embedded timestamp',new Date(ms).toISOString()+' ('+ms+' ms)']); }
+    if(ver===1){ const t=BigInt('0x'+h.slice(13,16)+h.slice(8,12)+h.slice(0,8)); const ms=Number((t-122192928000000000n)/10000n); rows.push(['Embedded timestamp',new Date(ms).toISOString()]); }
+    $('itable').innerHTML='<div class="scroll"><table>'+rows.map(([k,v])=>`<tr><th style="width:35%">${k}</th><td class="mono">${esc(v)}</td></tr>`).join('')+'</table></div>';
+    st.className='status ok'; st.textContent='Valid UUID.';
+  }
+  $('gen').onclick=gen; $('ver').onchange=gen; $('fmt').onchange=gen; $('insp').addEventListener('input',inspect);
+  gen();
+})();
+</script>

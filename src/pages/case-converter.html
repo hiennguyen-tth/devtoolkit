@@ -1,0 +1,63 @@
+<!--{"title":"Case Converter — camelCase, snake_case, kebab-case, PascalCase & CONSTANT_CASE","description":"Convert variable names and text between camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE, dot.case, Title Case and more. Handles acronyms and numbers; converts many lines at once.","h1":"Case Converter for Developers","short":"Case Converter","category":"text","icon":"🔠","order":42,
+"faq":[["What is the difference between camelCase and PascalCase?","Both join words without separators and capitalize each word, but camelCase starts with a lowercase letter (userId, getHttpResponse) while PascalCase also capitalizes the first word (UserId, HttpResponse). In most languages camelCase is used for variables and functions and PascalCase for classes and types."],
+["Which naming convention should I use in JSON APIs?","There is no single standard. JavaScript and Google APIs mostly use camelCase, while Python, Ruby and many REST APIs (GitHub, Stripe) use snake_case. Pick one per API and stay consistent; most serializers can convert automatically."],
+["How are acronyms like HTTP or ID handled?","The converter treats a run of capitals as one word, so XMLHttpRequest becomes xml_http_request and userID becomes user_id. When converting back to camelCase, acronyms are written like normal words (xmlHttpRequest), which is what most style guides including Google's recommend."]]}-->
+<div class="box">
+  <label for="in">Input (one identifier or phrase per line)</label>
+  <textarea id="in" spellcheck="false" style="min-height:110px">getHTTPResponseCode
+user_id
+background-color
+Hello World 2024</textarea>
+  <div id="res" style="margin-top:12px"></div>
+</div>
+
+<section class="article">
+<h2>How the conversion works</h2>
+<p>Each line is first split into words. Word boundaries are detected at spaces, underscores, hyphens, dots and slashes, at a change from a lowercase letter or digit to an uppercase letter (<code>user|Id</code>), and at the end of an acronym followed by a capitalized word (<code>HTTP|Response</code>). The words are then lower-cased and re-joined in the target style. Because of this, any style can be converted to any other: <code>getHTTPResponseCode</code> → <code>get_http_response_code</code> → <code>getHttpResponseCode</code>.</p>
+
+<h2>Naming conventions by language</h2>
+<table>
+<tr><th>Style</th><th>Example</th><th>Typical use</th></tr>
+<tr><td>camelCase</td><td><code>maxRetryCount</code></td><td>JavaScript/TypeScript, Java and C# variables and methods, JSON keys</td></tr>
+<tr><td>PascalCase</td><td><code>MaxRetryCount</code></td><td>Classes and types in most languages, C# methods, Go exported names</td></tr>
+<tr><td>snake_case</td><td><code>max_retry_count</code></td><td>Python, Ruby, Rust variables and functions, SQL column names</td></tr>
+<tr><td>CONSTANT_CASE</td><td><code>MAX_RETRY_COUNT</code></td><td>Constants and environment variables</td></tr>
+<tr><td>kebab-case</td><td><code>max-retry-count</code></td><td>URLs, CSS classes, HTML attributes, CLI flags, npm package names</td></tr>
+<tr><td>dot.case</td><td><code>max.retry.count</code></td><td>Config keys (Spring, Java properties), i18n message keys</td></tr>
+</table>
+
+<h2>Gotchas</h2>
+<ul>
+<li><b>Lossy round-trips:</b> converting <code>userID</code> to snake_case and back gives <code>userId</code>, because the information that "ID" was an acronym is lost.</li>
+<li><b>Numbers</b> stay attached to the preceding word (<code>base64Encode</code> → <code>base64_encode</code>), which matches how most codebases write them.</li>
+<li><b>Non-ASCII letters</b> such as <code>é</code> or <code>ß</code> are kept, but many languages do not allow them in identifiers.</li>
+</ul>
+</section>
+
+<script>
+(function(){
+  function words(s){
+    return s.replace(/([\p{Ll}\d])(\p{Lu})/gu,'$1 $2').replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu,'$1 $2').split(/[^\p{L}\d]+/u).filter(Boolean).map(w=>w.toLowerCase());
+  }
+  const cap=w=>w.charAt(0).toUpperCase()+w.slice(1);
+  const STYLES=[
+    ['camelCase',w=>w.map((x,i)=>i?cap(x):x).join('')],
+    ['PascalCase',w=>w.map(cap).join('')],
+    ['snake_case',w=>w.join('_')],
+    ['CONSTANT_CASE',w=>w.join('_').toUpperCase()],
+    ['kebab-case',w=>w.join('-')],
+    ['Train-Case',w=>w.map(cap).join('-')],
+    ['dot.case',w=>w.join('.')],
+    ['path/case',w=>w.join('/')],
+    ['Title Case',w=>w.map(cap).join(' ')],
+    ['Sentence case',w=>cap(w.join(' '))],
+    ['lower case',w=>w.join(' ')],
+    ['UPPER CASE',w=>w.join(' ').toUpperCase()]];
+  window.caseConvert=(s,name)=>STYLES.find(x=>x[0]===name)[1](words(s));
+  function run(){
+    const lines=$('in').value.split('\n').filter(l=>l.trim());
+    $('res').innerHTML='<div class="scroll"><table>'+STYLES.map(([n,f],i)=>`<tr><th style="width:150px">${n}</th><td class="mono" id="c${i}">${esc(lines.map(l=>f(words(l))).join('\n')).replace(/\n/g,'<br>')}</td><td style="width:60px"><button class="btn ghost sm" data-copy="c${i}">Copy</button></td></tr>`).join('')+'</table></div>';
+  }
+  $('in').addEventListener('input',run); run();
+})();
+</script>

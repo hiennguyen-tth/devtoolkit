@@ -1,0 +1,84 @@
+<!--{"title":"JSON Formatter & Validator Online — Pretty Print, Minify, Find Errors","description":"Free JSON formatter and validator that runs in your browser. Pretty-print or minify JSON, sort keys, and get the exact line and column of syntax errors. Nothing is uploaded.","h1":"JSON Formatter & Validator","short":"JSON Formatter","category":"data","icon":"🧾","order":10,
+"faq":[["Is it safe to paste JSON with API keys or customer data here?","Yes. The formatter uses your browser's built-in JSON.parse and JSON.stringify. The page makes no network request with your input, so the data never leaves your device. You can even load the page, disconnect from the internet and keep using it."],
+["Why does my JSON fail with 'Unexpected token' when it looks fine?","The most common causes are a trailing comma after the last item, single quotes instead of double quotes, unquoted keys, comments (// or /* */) and special values such as NaN, Infinity or undefined. All of these are valid JavaScript but not valid JSON (RFC 8259)."],
+["Does formatting change my numbers?","Numbers are parsed into JavaScript doubles, so integers larger than 9007199254740991 (2^53 - 1) lose precision, and 1.0 becomes 1. If you work with 64-bit IDs, keep them as strings in your JSON."],
+["What is the difference between formatting and minifying JSON?","Formatting (pretty-printing) adds line breaks and indentation so humans can read it. Minifying removes all insignificant whitespace to make the payload smaller for transport. Both produce exactly the same data."]]}-->
+<div class="box">
+  <label for="in">Paste your JSON</label>
+  <textarea id="in" spellcheck="false" placeholder='{"name":"DevToolKit","tools":["json","cron"],"free":true}'></textarea>
+  <div class="row">
+    <button class="btn" id="fmt">Format / Validate</button>
+    <button class="btn ghost" id="min">Minify</button>
+    <select id="ind" aria-label="Indentation" style="width:auto"><option value="2">2 spaces</option><option value="4">4 spaces</option><option value="tab">Tab</option></select>
+    <label class="inl"><input type="checkbox" id="sort"> Sort keys</label>
+    <button class="btn ghost" id="sample">Sample</button>
+    <button class="btn ghost" id="clr">Clear</button>
+  </div>
+  <div id="status" class="status"></div>
+  <div class="outhead"><b>Output</b><button class="btn ghost sm" data-copy="out">Copy</button></div>
+  <pre id="out" class="out"></pre>
+</div>
+
+<section class="article">
+<h2>How this JSON formatter works</h2>
+<p>When you click <b>Format</b>, the text is parsed with the browser's native <code>JSON.parse</code>, which follows the strict JSON grammar from RFC 8259. If parsing succeeds, the resulting value is serialized again with <code>JSON.stringify</code> using the indentation you picked. <b>Minify</b> does the same with no indentation at all. Because the data is round-tripped through a real parser, the output is guaranteed to be valid JSON — this is not a regex-based "beautifier".</p>
+<p>If parsing fails, the tool converts the parser's error position into a <b>line and column number</b> and shows the offending line with a caret under the problem character, so you do not have to count characters in a 3,000-line log dump.</p>
+
+<h2>Common JSON errors and how to fix them</h2>
+<table>
+<tr><th>Invalid</th><th>Valid</th><th>Why</th></tr>
+<tr><td><code>{"a": 1,}</code></td><td><code>{"a": 1}</code></td><td>Trailing commas are not allowed.</td></tr>
+<tr><td><code>{'a': 'x'}</code></td><td><code>{"a": "x"}</code></td><td>Strings and keys need double quotes.</td></tr>
+<tr><td><code>{a: 1}</code></td><td><code>{"a": 1}</code></td><td>Keys must be quoted strings.</td></tr>
+<tr><td><code>{"n": NaN}</code></td><td><code>{"n": null}</code></td><td>NaN, Infinity and undefined do not exist in JSON.</td></tr>
+<tr><td><code>{"n": 012}</code></td><td><code>{"n": 12}</code></td><td>Leading zeros are not allowed in numbers.</td></tr>
+</table>
+<p>Another frequent trap is a raw line break or tab inside a string. JSON strings must escape control characters, so a multi-line value has to be written as <code>"line1\nline2"</code>.</p>
+
+<h2>Gotchas worth knowing</h2>
+<ul>
+<li><b>Big integers:</b> values above 2<sup>53</sup>−1 are rounded by JavaScript (for example <code>12345678901234567890</code> becomes <code>12345678901234567000</code>). Twitter/X and many databases send 64-bit IDs as strings for this reason.</li>
+<li><b>Duplicate keys:</b> JSON technically allows them, but the parser keeps only the last value. If formatting "loses" a field, check for duplicates.</li>
+<li><b>Sort keys</b> sorts object keys alphabetically at every level, which is handy before diffing two API responses. Array order is never changed.</li>
+<li><b>JSON Lines / NDJSON</b> (one JSON object per line) is not a single JSON document. Format each line separately.</li>
+</ul>
+</section>
+
+<script>
+(function(){
+  const SAMPLE='{"id":1024,"user":{"name":"Ada Lovelace","email":"ada@example.com","roles":["admin","editor"]},"active":true,"score":98.5,"tags":[],"meta":null}';
+  function sortDeep(v){ if(Array.isArray(v)) return v.map(sortDeep); if(v&&typeof v==='object'){ const o={}; Object.keys(v).sort().forEach(k=>o[k]=sortDeep(v[k])); return o; } return v; }
+  function lineCol(text,pos){ const before=text.slice(0,pos); const line=before.split('\n').length; const col=pos-before.lastIndexOf('\n'); return {line,col}; }
+  function errInfo(text,e){
+    const m=String(e.message); let line,col;
+    let r=m.match(/line (\d+) column (\d+)/i);
+    if(r){ line=+r[1]; col=+r[2]; }
+    else if((r=m.match(/position (\d+)/i))){ ({line,col}=lineCol(text,+r[1])); }
+    else if(/end of (JSON )?input|Unterminated/i.test(m)){ ({line,col}=lineCol(text,text.length)); }
+    let snippet='';
+    if(line){ const l=text.split('\n')[line-1]||''; const start=Math.max(0,col-60); snippet='\n\n'+l.slice(start,col+40)+'\n'+' '.repeat(Math.max(0,col-1-start))+'^'; }
+    return {line,col,msg:m,snippet};
+  }
+  function run(minify){
+    const text=$('in').value; const st=$('status');
+    if(!text.trim()){ st.className='status err'; st.textContent='Input is empty.'; $('out').textContent=''; return; }
+    let v;
+    try{ v=JSON.parse(text); }catch(e){
+      const i=errInfo(text,e); st.className='status err';
+      st.textContent='Invalid JSON'+(i.line?` at line ${i.line}, column ${i.col}`:'')+': '+i.msg;
+      $('out').textContent=i.snippet.trim()?i.snippet.replace(/^\n\n/,''):''; return;
+    }
+    if($('sort').checked) v=sortDeep(v);
+    const ind=$('ind').value==='tab'?'\t':+$('ind').value;
+    const out=minify?JSON.stringify(v):JSON.stringify(v,null,ind);
+    $('out').textContent=out;
+    const type=Array.isArray(v)?`array with ${v.length} items`:(v===null?'null':typeof v==='object'?`object with ${Object.keys(v).length} keys`:typeof v);
+    st.className='status ok';
+    st.textContent=`Valid JSON (${type}). ${new Blob([text]).size.toLocaleString('en-US')} → ${new Blob([out]).size.toLocaleString('en-US')} bytes.`;
+  }
+  $('fmt').onclick=()=>run(false); $('min').onclick=()=>run(true);
+  $('sample').onclick=()=>{ $('in').value=SAMPLE; run(false); };
+  $('clr').onclick=()=>{ $('in').value=''; $('out').textContent=''; $('status').textContent=''; $('status').className='status'; };
+  $('in').addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.key==='Enter') run(false); });
+})();
+</script>

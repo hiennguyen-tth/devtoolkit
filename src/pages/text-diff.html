@@ -1,0 +1,116 @@
+<!--{"title":"Text Diff Checker — Compare Two Texts Line by Line Online","description":"Compare two texts or code files and see added and removed lines highlighted, with line numbers, ignore-whitespace and ignore-case options, and a copyable unified diff. Runs entirely in your browser.","h1":"Text Diff Checker (Compare Two Texts)","short":"Text Diff","category":"text","icon":"🆚","order":41,
+"faq":[["How does an online diff checker decide what changed?","It searches for the longest common subsequence of lines between the two texts: the largest set of lines that appear in both, in the same order. Everything in the original that is not part of it is shown as removed, and everything in the changed text that is not part of it is shown as added. This page uses the Myers algorithm, the same family of algorithm used by git diff."],
+["Why does a whole line show as changed when I only edited one character?","This is a line-based diff, like git diff and most code review tools: a line is either identical or different. An edited line therefore appears as one removed line followed by one added line. Enable 'Ignore whitespace' if the only differences are indentation or trailing spaces."],
+["Can I compare JSON files with it?","Yes, but format both with the JSON Formatter first (ideally with 'Sort keys' on). Otherwise a minified JSON document is one long line and key order differences show up as changes even when the data is the same."],
+["Is my text uploaded anywhere?","No. Both texts are compared by JavaScript on this page. Nothing is sent to a server, so you can safely compare configuration files, contracts or logs."]]}-->
+<div class="box">
+  <div class="two">
+    <label>Original text<textarea id="a" spellcheck="false">server {
+    listen 80;
+    server_name example.com;
+    root /var/www/html;
+    gzip off;
+}</textarea></label>
+    <label>Changed text<textarea id="b" spellcheck="false">server {
+    listen 443 ssl;
+    server_name example.com;
+    root /var/www/html;
+    gzip on;
+    http2 on;
+}</textarea></label>
+  </div>
+  <div class="row">
+    <button class="btn" id="go">Compare</button>
+    <label class="inl"><input type="checkbox" id="ws"> Ignore whitespace</label>
+    <label class="inl"><input type="checkbox" id="ic"> Ignore case</label>
+    <label class="inl"><input type="checkbox" id="only"> Only show changes</label>
+    <button class="btn ghost" id="swap">Swap</button>
+  </div>
+  <div id="status" class="status"></div>
+  <div id="diff" class="diff"></div>
+  <div class="outhead"><b>Unified diff</b><button class="btn ghost sm" data-copy="uni">Copy</button></div>
+  <pre id="uni" class="out"></pre>
+</div>
+
+<section class="article">
+<h2>How this diff works</h2>
+<p>Both inputs are split into lines and compared with the <b>Myers diff algorithm</b> (Eugene Myers, 1986), which finds the shortest edit script — the minimum number of line insertions and deletions that turn the original into the changed text. Lines that are only in the original are shown in red with a <code>-</code>, lines only in the changed text are green with a <code>+</code>, and unchanged lines keep their line numbers from both sides (old │ new).</p>
+<p>The result is also given in the <b>unified diff</b> format used by <code>git diff</code> and <code>diff -u</code>, with <code>@@ -a,b +c,d @@</code> hunk headers and 3 lines of context, so you can paste it into a code review, a ticket, or apply it with <code>patch</code>.</p>
+
+<h2>Reading a unified diff</h2>
+<pre class="ex">@@ -1,6 +1,7 @@
+ server {
+-    listen 80;
++    listen 443 ssl;
+     server_name example.com;</pre>
+<p><code>-1,6</code> means "starting at line 1 of the original, 6 lines"; <code>+1,7</code> means "starting at line 1 of the new file, 7 lines". Lines starting with a space are context and unchanged.</p>
+
+<h2>Tips and gotchas</h2>
+<ul>
+<li><b>Line endings:</b> Windows (<code>\r\n</code>) and Unix (<code>\n</code>) line endings are normalized before comparing, so a file that only changed its line endings shows no differences.</li>
+<li><b>Ignore whitespace</b> collapses runs of spaces/tabs and trims each line before comparing. It is the same idea as <code>git diff -w</code>, and useful after re-indenting code.</li>
+<li><b>Moved blocks</b> appear as a deletion in one place and an insertion in another; a line diff does not detect moves.</li>
+<li>For very large, very different inputs (thousands of changed lines) the comparison is stopped to keep your browser responsive.</li>
+</ul>
+</section>
+
+<script>
+(function(){
+  // Myers O(ND) diff. Returns [{t:'eq'|'del'|'add', a:idx|null, b:idx|null}]
+  function myers(A,B,maxD){
+    const N=A.length,M=B.length,MAX=N+M,off=MAX+1; const V=new Int32Array(2*MAX+3); const trace=[];
+    for(let d=0;d<=MAX;d++){
+      if(d>maxD) return null;
+      trace.push(V.slice(off-d-1,off+d+2));
+      for(let k=-d;k<=d;k+=2){
+        let x=(k===-d||(k!==d&&V[off+k-1]<V[off+k+1]))?V[off+k+1]:V[off+k-1]+1; let y=x-k;
+        while(x<N&&y<M&&A[x]===B[y]){x++;y++;}
+        V[off+k]=x;
+        if(x>=N&&y>=M) return back(trace,N,M);
+      }
+    }
+  }
+  function back(trace,N,M){
+    const ops=[]; let x=N,y=M;
+    for(let d=trace.length-1;d>=0;d--){
+      const v=trace[d], g=k=>v[k+d+1], k=x-y;
+      const pk=(k===-d||(k!==d&&g(k-1)<g(k+1)))?k+1:k-1; const px=g(pk), py=px-pk;
+      while(x>px&&y>py){ x--;y--; ops.push({t:'eq',a:x,b:y}); }
+      if(d>0){ if(x===px){ y--; ops.push({t:'add',a:null,b:y}); } else { x--; ops.push({t:'del',a:x,b:null}); } }
+    }
+    return ops.reverse();
+  }
+  function unified(ops,A,B){
+    const ctx=3, out=[]; let i=0;
+    const changes=ops.map((o,j)=>o.t!=='eq'?j:-1).filter(j=>j>=0); if(!changes.length) return '';
+    let hunks=[], s=Math.max(0,changes[0]-ctx), e=Math.min(ops.length-1,changes[0]+ctx);
+    for(const c of changes.slice(1)){ if(c-ctx<=e+1) e=Math.min(ops.length-1,c+ctx); else { hunks.push([s,e]); s=c-ctx; e=Math.min(ops.length-1,c+ctx); } }
+    hunks.push([s,e]);
+    for(const [hs,he] of hunks){
+      const seg=ops.slice(hs,he+1); let ac=0,bc=0;
+      let aBefore=0,bBefore=0; for(const o of ops.slice(0,hs)){ if(o.t!=='add') aBefore++; if(o.t!=='del') bBefore++; }
+      seg.forEach(o=>{ if(o.t!=='add') ac++; if(o.t!=='del') bc++; });
+      out.push(`@@ -${ac?aBefore+1:aBefore},${ac} +${bc?bBefore+1:bBefore},${bc} @@`);
+      seg.forEach(o=>out.push(o.t==='eq'?' '+A[o.a]:o.t==='del'?'-'+A[o.a]:'+'+B[o.b]));
+    }
+    return '--- original\n+++ changed\n'+out.join('\n');
+  }
+  function run(){
+    const split=s=>s.replace(/\r\n?/g,'\n').split('\n');
+    const A=split($('a').value), B=split($('b').value);
+    const norm=l=>{ if($('ws').checked) l=l.replace(/[ \t]+/g,' ').trim(); if($('ic').checked) l=l.toLowerCase(); return l; };
+    const ops=myers(A.map(norm),B.map(norm),6000); const st=$('status');
+    if(!ops){ st.className='status err'; st.textContent='The texts are too different to compare quickly (more than 6000 changed lines).'; $('diff').innerHTML=''; $('uni').textContent=''; return; }
+    const add=ops.filter(o=>o.t==='add').length, del=ops.filter(o=>o.t==='del').length;
+    st.className='status ok';
+    st.textContent=add||del?`${del} line${del===1?'':'s'} removed, ${add} line${add===1?'':'s'} added, ${ops.length-add-del} unchanged.`:'The texts are identical'+($('ws').checked||$('ic').checked?' (with the selected ignore options).':'.');
+    const only=$('only').checked;
+    $('diff').innerHTML=ops.filter(o=>!only||o.t!=='eq').map(o=>{ const line=o.t==='add'?B[o.b]:A[o.a]; const n=o.t==='add'?'':o.a+1, m=o.t==='del'?'':o.b+1; return `<div class="${o.t}"><i>${n}</i><i>${m}</i>${esc(line)||' '}</div>`; }).join('');
+    $('uni').textContent=unified(ops,A,B)||'(no differences)';
+  }
+  $('go').onclick=run; ['ws','ic','only'].forEach(i=>$(i).onchange=run);
+  $('swap').onclick=()=>{ const t=$('a').value; $('a').value=$('b').value; $('b').value=t; run(); };
+  let tm; ['a','b'].forEach(i=>$(i).addEventListener('input',()=>{ clearTimeout(tm); tm=setTimeout(run,250); }));
+  run();
+})();
+</script>
