@@ -1,0 +1,31 @@
+{
+  "site_name": "DevToolKit",
+  "base_url": "https://devtoolkit.pages.dev",
+  "contact_email": "nguyenvanhien200895@gmail.com",
+  "adsense_client": "ca-pub-2330743593269954",
+  "tagline": "free, privacy-friendly developer tools that run entirely in your browser. No sign-up, no uploads, no tracking of your input.",
+  "home_title": "DevToolKit — Free Online Developer Tools (JSON, Cron, JWT, Base64, Regex)",
+  "home_description": "Free developer tools that run 100% in your browser: JSON formatter, cron expression explainer, Unix timestamp converter, Base64, JWT decoder, URL encoder, UUID, hash generator, regex tester and text diff.",
+  "home_h1": "Developer tools that never leave your browser",
+  "home_lead": "Format JSON, decode a JWT, explain a cron schedule or diff two files — instantly, on any device. Every tool here is plain client-side JavaScript: what you paste stays on your machine, which makes them safe for tokens, logs and config files.",
+  "home_sections": [
+    [
+      "data",
+      "🧾 Data & formats"
+    ],
+    [
+      "encode",
+      "🔐 Encoding & crypto"
+    ],
+    [
+      "time",
+      "⏱️ Time & scheduling"
+    ],
+    [
+      "text",
+      "✍️ Text & web"
+    ]
+  ],
+  "related_label": "More tools",
+  "home_extra_html": "<section class=\"article\"><h2>Why browser-only tools?</h2><p>Developers paste sensitive things into online tools all the time: JWTs copied from an Authorization header, JSON responses containing customer data, connection strings inside config files. On DevToolKit every tool runs as JavaScript on your own device, so nothing you paste is sent to a server. Open your browser's Network tab while using any tool to confirm it.</p><h2>More than a text box</h2><p>Each tool page explains the format or algorithm behind it — cron field rules and daylight-saving pitfalls, the difference between seconds and milliseconds timestamps, why <code>btoa()</code> fails on non-Latin text, what a JWT signature does and does not prove — with examples and code snippets you can reuse. The pages are written to help you understand and fix the bug, not just get one answer.</p></section>"
+}
